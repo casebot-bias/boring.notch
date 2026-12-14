@@ -311,15 +311,17 @@ enum FleetFormat {
         var dim: Bool
     }
 
-    /// The row's speed side, in three states. While the feed reports a current reading the live sum shows
-    /// bright, with the rate unit that fits. Once it stops, the last value it measured stays dimmed WITH
-    /// " · idle" for `speedIdleGraceSec` after `speed.lastAt` (`now` defaults to the clock, so callers
-    /// without one still get the honest reading): the kept number is announced as a remembered one. Past
-    /// that window the side is a dimmed "0" with no idle marker - the zero needs none. A stale number is
-    /// worse than an honest zero. Only when no speed was ever measured do running jobs stand in, bright,
-    /// and never as a total; no speed and no jobs leaves the side empty.
+    /// The row's speed side, in three states. While the feed reports a nonzero current reading the live sum
+    /// shows bright, with the rate unit that fits. An explicit zero with running jobs shows their count
+    /// instead. Once speed stops, the last value it measured stays dimmed WITH " · idle" for
+    /// `speedIdleGraceSec` after `speed.lastAt` (`now` defaults to the clock, so callers without one still get
+    /// the honest reading): the kept number is announced as a remembered one. Past that window the side is a
+    /// dimmed "0" with no idle marker - the zero needs none. A stale number is worse than an honest zero.
+    /// Otherwise, when no speed was ever measured, running jobs stand in, bright, and never as a total;
+    /// no speed and no jobs leaves the side empty.
     static func closedRightReading(speed: FleetSpeed?, jobs: Int, now: Date = Date()) -> FleetClosedRightReading? {
-        if let speed, speed.current != nil || speedLastValue(speed) != nil {
+        if let speed, !(speed.current == 0 && jobs > 0),
+           speed.current != nil || speedLastValue(speed) != nil {
             let number: String
             let idle: Bool
             if let current = speed.current {
