@@ -1087,8 +1087,10 @@ final class FleetFormatTests: XCTestCase {
     }
 
     /// The closed row's right side is one optional reading: a reported speed or the last value the
-    /// API measured wins over everything else; running jobs stand in only while no speed was ever
-    /// measured; a fleet that measured nothing gets no reading at all, so the row draws no dash.
+    /// API measured wins over everything else - except an explicit zero speed with jobs waiting,
+    /// which shows the jobs instead (see testClosedRightReadingShowsJobsForZeroSpeed); running jobs
+    /// stand in otherwise only while no speed was ever measured; a fleet that measured nothing gets
+    /// no reading at all, so the row draws no dash.
     func testClosedRightReadingPrefersTheSpeedThenTheJobCount() throws {
         // A reported speed shows both of its parts, bright, whatever the job count.
         let reported = try XCTUnwrap(
@@ -1171,6 +1173,47 @@ final class FleetFormatTests: XCTestCase {
         // The count stands in as a job count: it never takes a rate unit off the ladder.
         XCTAssertEqual(FleetFormat.closedRightReading(speed: nil, jobs: 2)?.unit,
                        " jobs")
+    }
+
+    /// An explicit zero speed with jobs waiting: the row shows the waiting count, not a dead rate.
+    /// The full reading is asserted, so a change in number, unit or dim state trips the test; the
+    /// zero-with-jobs rule is the one exception to the speed block winning (see the preference
+    /// test's header). Jobs stand in as a job count - singular for one, plural above it - and a
+    /// zero speed still outranks a historical lastValue it would otherwise print.
+    func testClosedRightReadingShowsJobsForZeroSpeed() throws {
+        let twoJobs = try XCTUnwrap(
+            FleetFormat.closedRightReading(
+                speed: FleetSpeed(current: 0, lastAt: nil), jobs: 2),
+            "an explicit zero speed with jobs waiting has a reading")
+        XCTAssertEqual(twoJobs, FleetFormat.FleetClosedRightReading(
+            number: "2", unit: " jobs", dim: false))
+
+        let oneJob = try XCTUnwrap(
+            FleetFormat.closedRightReading(
+                speed: FleetSpeed(current: 0, lastAt: nil), jobs: 1),
+            "an explicit zero speed with one job waiting has a reading")
+        XCTAssertEqual(oneJob, FleetFormat.FleetClosedRightReading(
+            number: "1", unit: " job", dim: false))
+
+        // Even a remembered last value loses to the waiting count: the zero is current, the
+        // historical number is not, and "0 tok/s" beside live jobs would read as a dead fleet.
+        let zeroWithHistory = try XCTUnwrap(
+            FleetFormat.closedRightReading(
+                speed: FleetSpeed(current: 0, lastAt: nil, lastValue: 16.27), jobs: 2),
+            "a zero speed with a kept lastValue still shows the jobs")
+        XCTAssertEqual(zeroWithHistory, FleetFormat.FleetClosedRightReading(
+            number: "2", unit: " jobs", dim: false))
+    }
+
+    /// A nonzero current speed wins over the job count unchanged: the row prints the live rate,
+    /// bright, whatever the jobs are waiting.
+    func testClosedRightReadingShowsNonzeroSpeed() throws {
+        let liveRate = try XCTUnwrap(
+            FleetFormat.closedRightReading(
+                speed: FleetSpeed(current: 39, lastAt: nil), jobs: 2),
+            "a nonzero speed with jobs waiting has a reading")
+        XCTAssertEqual(liveRate, FleetFormat.FleetClosedRightReading(
+            number: "39", unit: " tok/s", dim: false))
     }
 
     /// The dimmed reading keeps its last value for `speedIdleGraceSec` after the last measurement,
